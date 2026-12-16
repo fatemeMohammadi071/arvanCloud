@@ -37,29 +37,35 @@ export async function readSse(
       event = value;
     }
   };
-  for (;;) {
-    const { done, value } = await reader.read();
-    const text = pending + decoder.decode(value, { stream: !done });
-    pending = "";
-    let start = 0;
-    for (let i = 0; i < text.length; i++) {
-      const ch = text[i];
-      if (ch !== "\r" && ch !== "\n") continue;
-      if (ch === "\r" && i === text.length - 1 && !done) {
-        pending = text.slice(start);
-        break;
+  let streamEnded = false;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) streamEnded = true;
+      const text = pending + decoder.decode(value, { stream: !done });
+      pending = "";
+      let start = 0;
+      for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        if (ch !== "\r" && ch !== "\n") continue;
+        if (ch === "\r" && i === text.length - 1 && !done) {
+          pending = text.slice(start);
+          break;
+        }
+        try {
+          processLine(text.slice(start, i));
+        } catch (error) {
+          if (error === DONE) return;
+          throw error;
+        }
+        if (ch === "\r" && text[i + 1] === "\n") i++;
+        start = i + 1;
       }
-      try {
-        processLine(text.slice(start, i));
-      } catch (error) {
-        if (error === DONE) return;
-        throw error;
-      }
-      if (ch === "\r" && text[i + 1] === "\n") i++;
-      start = i + 1;
+      if (pending === "") pending = text.slice(start);
+      if (done) return;
     }
-    if (pending === "") pending = text.slice(start);
-    if (done) return;
+  } finally {
+    if (!streamEnded) await reader.cancel().catch(() => undefined);
   }
 }
 
