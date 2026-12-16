@@ -17,7 +17,7 @@ export async function readSse(
   for (;;) {
     const { done, value } = await reader.read();
     if (done) return;
-    const lines = (pending + decoder.decode(value)).split("\n");
+    const lines = (pending + decoder.decode(value, { stream: true })).split("\n");
     pending = lines.pop() ?? "";
     for (const line of lines) {
       if (!line.startsWith("data: ")) continue;
