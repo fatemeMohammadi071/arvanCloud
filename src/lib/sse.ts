@@ -14,16 +14,33 @@ export async function readSse(
   const reader = body.getReader();
   const decoder = new TextDecoder();
   let pending = "";
+  let event = "message";
+  let data: string[] = [];
   for (;;) {
     const { done, value } = await reader.read();
     if (done) return;
     const lines = (pending + decoder.decode(value, { stream: true })).split("\n");
     pending = lines.pop() ?? "";
     for (const line of lines) {
-      if (!line.startsWith("data: ")) continue;
-      const data = line.slice("data: ".length);
-      if (data === "[DONE]") return;
-      onEvent({ event: "message", data });
+      if (line === "") {
+        if (data.length > 0) onEvent({ event, data: data.join("\n") });
+        event = "message";
+        data = [];
+        continue;
+      }
+      if (line.startsWith(":")) continue;
+
+      const colon = line.indexOf(":");
+      const field = colon < 0 ? line : line.slice(0, colon);
+      let value = colon < 0 ? "" : line.slice(colon + 1);
+      if (value.startsWith(" ")) value = value.slice(1);
+
+      if (field === "data") {
+        if (value === "[DONE]") return;
+        data.push(value);
+      } else if (field === "event") {
+        event = value;
+      }
     }
   }
 }
