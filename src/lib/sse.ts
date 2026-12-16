@@ -13,10 +13,13 @@ export async function readSse(
 ): Promise<void> {
   const reader = body.getReader();
   const decoder = new TextDecoder();
+  let pending = "";
   for (;;) {
     const { done, value } = await reader.read();
     if (done) return;
-    for (const line of decoder.decode(value).split("\n")) {
+    const lines = (pending + decoder.decode(value)).split("\n");
+    pending = lines.pop() ?? "";
+    for (const line of lines) {
       if (!line.startsWith("data: ")) continue;
       const data = line.slice("data: ".length);
       if (data === "[DONE]") return;
